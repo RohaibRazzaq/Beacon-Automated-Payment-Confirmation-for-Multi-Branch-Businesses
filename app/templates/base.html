@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ page_title or "Beacon" }}</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a href="/" class="brand-mark">Beacon</a>
+        {% if merchant %}
+          <span class="merchant-pill">{{ merchant.name }}</span>
+          {% if merchant.provider_mode == "simulated" %}
+            <span class="mode-badge mode-simulated" data-testid="mode-badge">SIMULATED PAYMENTS</span>
+          {% elif merchant.provider_mode == "sandbox" %}
+            <span class="mode-badge mode-sandbox" data-testid="mode-badge">SANDBOX MODE</span>
+          {% else %}
+            <span class="mode-badge mode-live" data-testid="mode-badge">LIVE</span>
+          {% endif %}
+        {% endif %}
+      </div>
+      {% if user %}
+        <div class="user-bar">
+          <span class="user-meta">
+            <strong>{{ user.full_name }}</strong>
+            <span class="role-chip">{{ user.role | upper }}</span>
+          </span>
+          {% if csrf_token %}
+            <form method="post" action="/logout" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Sign Out</button>
+            </form>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

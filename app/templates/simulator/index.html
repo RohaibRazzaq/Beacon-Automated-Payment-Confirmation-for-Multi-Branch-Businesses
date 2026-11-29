@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-grid">
+  <div class="card simulator-header-card">
+    <div class="card-header-row">
+      <div>
+        <span class="eyebrow">External Payment Simulator &mdash; Mock Raast App</span>
+        <h1>Simulate Provider Webhook Events</h1>
+        <p class="subtitle">
+          Triggers real signed HTTP POST requests into <code>/webhooks/mock</code>
+          (mimicking PayFast Pakistan's server-to-server Raast P2M callback).
+        </p>
+      </div>
+      <a href="{{ home_url }}" class="btn btn-secondary btn-sm">Back to Beacon</a>
+    </div>
+
+    {% if trigger_result %}
+      <div class="alert {{ 'alert-success' if trigger_result.ok else 'alert-error' }}" role="status">
+        <strong>Webhook Triggered ({{ trigger_result.action | upper }})</strong>
+        for <code>{{ trigger_result.sale_reference }}</code> &rarr;
+        HTTP <strong>{{ trigger_result.http_status }}</strong>:
+        <code>{{ trigger_result.response_json }}</code>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Active &amp; Recent Simulated Sales (All Branches)</h2>
+    <p class="subtitle">Click an action below to send an authentic or adversarial webhook for that exact sale.</p>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Branch</th>
+            <th>Reference</th>
+            <th>Amount</th>
+            <th>Current Status</th>
+            <th>Trigger Webhook Event</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in sales %}
+            <tr>
+              <td><strong>{{ s.branch_code }}</strong> ({{ s.branch_name }})</td>
+              <td><code>{{ s.reference }}</code></td>
+              <td><strong>{{ s.amount_formatted }}</strong></td>
+              <td><span class="status-pill status-{{ s.status }}">{{ s.status_label }}</span></td>
+              <td>
+                <form method="post" action="/simulator/trigger" class="sim-action-row">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="sale_reference" value="{{ s.reference }}">
+                  <button type="submit" name="action" value="paid" class="btn btn-primary btn-sm">
+                    Simulate Paid
+                  </button>
+                  <button type="submit" name="action" value="pending" class="btn btn-secondary btn-sm">
+                    Pending
+                  </button>
+                  <button type="submit" name="action" value="failed" class="btn btn-secondary btn-sm">
+                    Failed
+                  </button>
+                  <button type="submit" name="action" value="expired" class="btn btn-secondary btn-sm">
+                    Expired
+                  </button>
+                  <button type="submit" name="action" value="amount_mismatch" class="btn btn-warning btn-sm">
+                    Wrong Amount
+                  </button>
+                  <button type="submit" name="action" value="invalid_signature" class="btn btn-danger btn-sm">
+                    Bad Signature
+                  </button>
+                </form>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="5">No simulated sales yet. Create a sale from a cashier screen first.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Manual / Adversarial Webhook Trigger</h2>
+    <p class="subtitle">Test custom references (including unknown references) or custom event/payment IDs.</p>
+
+    <form method="post" action="/simulator/trigger" class="manual-sim-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="form-field">
+        <label for="sim-ref">Sale Reference</label>
+        <input id="sim-ref" name="sale_reference" type="text" value="{{ selected_ref }}" placeholder="e.g. BCN-BR-01-..." required>
+      </div>
+
+      <div class="form-field">
+        <label for="sim-action">Event Action</label>
+        <select id="sim-action" name="action">
+          <option value="paid">payment.paid (Valid Amount)</option>
+          <option value="pending">payment.pending</option>
+          <option value="failed">payment.failed</option>
+          <option value="expired">payment.expired</option>
+          <option value="amount_mismatch">payment.paid (Wrong Amount)</option>
+          <option value="invalid_signature">payment.paid (Bad Signature)</option>
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="sim-evt-id">Custom Event ID (Optional)</label>
+        <input id="sim-evt-id" name="custom_event_id" type="text" placeholder="Auto-generated if blank">
+      </div>
+
+      <div class="form-field">
+        <label for="sim-pay-id">Custom Payment ID (Optional)</label>
+        <input id="sim-pay-id" name="custom_payment_id" type="text" placeholder="Auto-generated if blank">
+      </div>
+
+      <div class="form-field">
+        <label>&nbsp;</label>
+        <button type="submit" class="btn btn-primary">Send Signed Webhook</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Recent Webhook Audit Log (<code>payment_events</code>)</h2>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Event ID</th>
+            <th>Sale Ref</th>
+            <th>Event Type</th>
+            <th>Sig Valid</th>
+            <th>Outcome</th>
+            <th>Note</th>
+            <th>Received (PKT)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in events %}
+            <tr>
+              <td><code>{{ ev.provider_event_id }}</code></td>
+              <td><code>{{ ev.sale_reference }}</code></td>
+              <td>{{ ev.event_type }}</td>
+              <td>{{ "Yes" if ev.signature_valid else "NO" }}</td>
+              <td><code>{{ ev.processing_status }}</code></td>
+              <td>{{ ev.processing_note }}</td>
+              <td>{{ ev.received_at_pkt }}</td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="7">No webhook events logged yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}

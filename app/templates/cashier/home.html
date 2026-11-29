@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-grid">
+  <div class="card">
+    <div class="card-header-row">
+      <div>
+        <span class="eyebrow">Branch Counter Workspace</span>
+        <h1>{{ branch.name }} ({{ branch.code }})</h1>
+        <p class="subtitle">{{ branch.city }} &bull; Cashier: {{ user.full_name }} &bull; {{ current_pkt_time }}</p>
+      </div>
+      <div class="header-actions">
+        <span class="status-pill status-ready">Counter Bound</span>
+        {% if show_simulator_link %}
+          <a href="/simulator" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
+            Open Simulator (New Tab)
+          </a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <div class="two-col">
+      <div class="subcard">
+        <h2>New PKR Sale</h2>
+        <p class="subtitle">Generate a dynamic QR bound exclusively to {{ branch.name }}.</p>
+
+        <form method="post" action="/cashier/sales" class="stack-form" id="new-sale-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+
+          <div class="form-field">
+            <label for="amount_pkr">Amount (PKR)</label>
+            <input
+              id="amount_pkr"
+              name="amount_pkr"
+              type="text"
+              inputmode="decimal"
+              value="{{ amount_value }}"
+              placeholder="e.g. 2000 or 2000.50"
+              required
+              autofocus
+            >
+          </div>
+
+          <div class="preset-row" aria-label="Quick PKR amount presets">
+            <button type="button" class="btn btn-secondary btn-sm preset-btn" data-amount="500">PKR 500</button>
+            <button type="button" class="btn btn-secondary btn-sm preset-btn" data-amount="1000">PKR 1,000</button>
+            <button type="button" class="btn btn-secondary btn-sm preset-btn" data-amount="2000">PKR 2,000</button>
+            <button type="button" class="btn btn-secondary btn-sm preset-btn" data-amount="5000">PKR 5,000</button>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" id="create-sale-btn">
+            Generate QR &amp; Wait for Payment
+          </button>
+        </form>
+      </div>
+
+      <div class="subcard">
+        <h2>Recent Branch Sales</h2>
+        <p class="subtitle">Showing sales created at {{ branch.name }} only.</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Created (PKT)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in recent_sales %}
+                <tr>
+                  <td>
+                    <a href="/cashier/sales/{{ s.id }}" class="ref-link"><code>{{ s.reference }}</code></a>
+                  </td>
+                  <td><strong>{{ s.amount_formatted }}</strong></td>
+                  <td>
+                    <span class="status-pill status-{{ s.status }}">{{ s.status_label }}</span>
+                  </td>
+                  <td>{{ s.created_at_pkt }}</td>
+                </tr>
+              {% else %}
+                <tr>
+                  <td colspan="4">No sales created at this branch yet.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  (function () {
+    const input = document.getElementById("amount_pkr");
+    const form = document.getElementById("new-sale-form");
+    const btn = document.getElementById("create-sale-btn");
+    document.querySelectorAll(".preset-btn").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (input) {
+          input.value = el.getAttribute("data-amount") || "";
+          input.focus();
+        }
+      });
+    });
+    if (form && btn) {
+      form.addEventListener("submit", () => {
+        btn.disabled = true;
+        btn.textContent = "Generating QR…";
+      });
+    }
+  })();
+</script>
+{% endblock %}

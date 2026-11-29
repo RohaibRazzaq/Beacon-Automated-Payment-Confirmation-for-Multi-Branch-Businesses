@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="auth-wrapper">
+  <div class="card auth-card">
+    <div class="card-header">
+      <h1>Sign in to Beacon</h1>
+      <p class="subtitle">Multi-branch Raast QR payment confirmation</p>
+    </div>
+
+    {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+    {% if notice %}
+      <div class="alert alert-info" role="status">{{ notice }}</div>
+    {% endif %}
+
+    <form method="post" action="/login" class="stack-form">
+      <div class="form-field">
+        <label for="username">Username</label>
+        <input
+          id="username"
+          name="username"
+          type="text"
+          autocomplete="username"
+          value="{{ username_value or '' }}"
+          placeholder="e.g. cashier_gulberg or admin"
+          required
+          autofocus
+        >
+      </div>
+
+      <div class="form-field">
+        <label for="password">Password</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          required
+        >
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+    </form>
+
+    {% if show_demo_hint %}
+      <div class="demo-hint">
+        <strong>Development Demo Accounts</strong> (password: <code>BeaconDemo123!</code>)
+        <ul>
+          <li><code>admin</code> — Head Office (Al Khan Bakery)</li>
+          <li><code>cashier_gulberg</code> — Gulberg Branch (BR-01)</li>
+          <li><code>cashier_dha</code> — DHA Branch (BR-02)</li>
+        </ul>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

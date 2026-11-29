@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-grid">
+  <div class="card">
+    <div class="card-header-row">
+      <div>
+        <span class="eyebrow">Head Office Control Center</span>
+        <h1>{{ merchant.name }}</h1>
+        <p class="subtitle">All branches sharing one provider account &bull; {{ current_pkt_time }}</p>
+      </div>
+      <div class="status-pill status-ready">{{ branch_count }} Active Branches</div>
+    </div>
+
+    {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+    {% if success %}
+      <div class="alert alert-success" role="status">{{ success }}</div>
+    {% endif %}
+
+    <div class="info-grid">
+      <div class="stat-box">
+        <span class="stat-label">Active Adapter</span>
+        <strong class="stat-value">{{ merchant.provider_key }} ({{ merchant.provider_mode | upper }})</strong>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">PayFast Pakistan Config</span>
+        <strong class="stat-value">
+          {% if payfast_pk_configured %}
+            Configured (Sandbox Adapter Pending Day 3)
+          {% else %}
+            Pending Credentials (Simulator Active)
+          {% endif %}
+        </strong>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Branch Capacity</span>
+        <strong class="stat-value">Unlimited ({{ branch_count }} configured)</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <h2>Branches</h2>
+      <p class="subtitle">Every branch receives isolated cashier visibility while reporting here.</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Branch Name</th>
+              <th>City</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in branches %}
+              <tr>
+                <td><code>{{ b.code }}</code></td>
+                <td><strong>{{ b.name }}</strong></td>
+                <td>{{ b.city }}</td>
+                <td>
+                  <span class="status-pill {{ 'status-ready' if b.is_active else 'status-muted' }}">
+                    {{ "Active" if b.is_active else "Inactive" }}
+                  </span>
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="4">No branches configured yet.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Add Branch</h2>
+      <p class="subtitle">Businesses can expand to any number of branches under one merchant.</p>
+
+      <form method="post" action="/admin/branches" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="form-field">
+          <label for="branch-code">Branch Code</label>
+          <input
+            id="branch-code"
+            name="code"
+            type="text"
+            value="{{ form_values.code }}"
+            placeholder="e.g. BR-03"
+            maxlength="32"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="branch-name">Branch Name</label>
+          <input
+            id="branch-name"
+            name="name"
+            type="text"
+            value="{{ form_values.name }}"
+            placeholder="e.g. Model Town Branch"
+            maxlength="120"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="branch-city">City</label>
+          <input
+            id="branch-city"
+            name="city"
+            type="text"
+            value="{{ form_values.city }}"
+            placeholder="e.g. Lahore"
+            maxlength="80"
+            required
+          >
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Create Branch</button>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}

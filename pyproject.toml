@@ -1,0 +1,15 @@
+[project]
+name = "beacon"
+version = "0.1.0"
+description = "Beacon: Automated Payment Confirmation for Multi-Branch Businesses"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+timeout = 20
+timeout_method = "thread"
+markers = [
+    "unit: fast offline unit tests requiring no DB or network sockets",
+    "integration: tests requiring PostgreSQL or live loopback HTTP/async sockets",
+]

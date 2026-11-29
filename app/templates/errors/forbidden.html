@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="auth-wrapper">
+  <div class="card auth-card">
+    <h1>Access Denied</h1>
+    <div class="alert alert-error" role="alert">{{ message }}</div>
+    <a href="{{ home_url or '/' }}" class="btn btn-primary btn-block">Return to Your Workspace</a>
+  </div>
+</section>
+{% endblock %}

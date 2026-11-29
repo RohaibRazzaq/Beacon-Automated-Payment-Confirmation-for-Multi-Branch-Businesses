@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section
+  class="page-grid"
+  id="sale-live-root"
+  data-sale-id="{{ sale.id }}"
+  data-status="{{ sale.status }}"
+  data-expires-at-iso="{{ sale.expires_at_iso or '' }}"
+  data-is-terminal="{{ 'true' if sale.is_terminal else 'false' }}"
+>
+  <div class="card sale-status-card sale-card-{{ sale.status }}" id="sale-card">
+    <div class="card-header-row">
+      <div>
+        <span class="eyebrow">{{ branch.name }} ({{ branch.code }}) &bull; {{ branch.city }}</span>
+        <h1 class="sale-amount-hero">{{ sale.amount_formatted }}</h1>
+        <p class="subtitle">
+          Reference: <code id="sale-reference">{{ sale.reference }}</code>
+        </p>
+      </div>
+
+      <div class="header-actions">
+        <span class="status-pill status-{{ sale.status }}" id="sale-status-badge">
+          {{ sale.status_label }}
+        </span>
+        <span class="conn-pill conn-connecting" id="sse-conn-badge">
+          {% if sale.is_terminal %}Final State{% else %}Connecting Live…{% endif %}
+        </span>
+      </div>
+    </div>
+
+    <div id="sale-banner" class="sale-banner sale-banner-{{ sale.status }}" role="status">
+      {% if sale.status == "paid" %}
+        <div class="banner-title">Payment Confirmed — {{ sale.amount_formatted }} Paid</div>
+        <div class="banner-detail" id="sale-banner-detail">
+          Provider Ref: <code>{{ sale.provider_payment_id or "—" }}</code>
+          &bull; Paid at {{ sale.paid_at_pkt }}
+        </div>
+      {% elif sale.status == "expired" %}
+        <div class="banner-title">QR Code Expired</div>
+        <div class="banner-detail" id="sale-banner-detail">
+          This QR expired at {{ sale.expires_at_pkt }}. Start a fresh sale if the customer still wants to pay.
+        </div>
+      {% elif sale.status == "review_required" %}
+        <div class="banner-title">Needs Review</div>
+        <div class="banner-detail" id="sale-banner-detail">
+          {{ sale.review_reason or "Confirmation flagged for head-office reconciliation review." }}
+        </div>
+      {% elif sale.status == "creation_failed" %}
+        <div class="banner-title">QR Creation Failed</div>
+        <div class="banner-detail" id="sale-banner-detail">
+          {{ sale.failure_reason or "Could not generate a QR code from the payment provider." }}
+        </div>
+      {% else %}
+        <div class="banner-title">Awaiting Customer Scan &amp; Confirmation</div>
+        <div class="banner-detail" id="sale-banner-detail">
+          This screen updates automatically as soon as Beacon receives a verified payment webhook.
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="sale-detail-grid">
+      <div class="qr-panel" id="qr-panel" {% if sale.status != "pending" or not qr_svg %}hidden{% endif %}>
+        <div class="qr-warning-tag">SIMULATED QR — NOT FOR REAL BANK PAYMENT</div>
+        <div class="qr-svg-wrap" id="qr-svg-wrap">
+          {% if qr_svg %}{{ qr_svg | safe }}{% endif %}
+        </div>
+        <code class="qr-payload-text">{{ sale.qr_payload or "" }}</code>
+      </div>
+
+      <div class="meta-panel">
+        <div class="info-grid">
+          <div class="stat-box">
+            <span class="stat-label">QR Expiry (PKT)</span>
+            <strong class="stat-value" id="sale-expires-pkt">{{ sale.expires_at_pkt }}</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Time Remaining</span>
+            <strong class="stat-value" id="sale-countdown">
+              {% if sale.status == "pending" %}Calculating…{% else %}—{% endif %}
+            </strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Provider Payment ID</span>
+            <strong class="stat-value" id="sale-provider-payment-id">
+              {{ sale.provider_payment_id or "Awaiting confirmation" }}
+            </strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Paid Timestamp (PKT)</span>
+            <strong class="stat-value" id="sale-paid-at-pkt">{{ sale.paid_at_pkt }}</strong>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <a href="/cashier" class="btn btn-primary">Start Next Sale</a>
+          {% if show_simulator_link %}
+            <a
+              href="/simulator?ref={{ sale.reference }}"
+              target="_blank"
+              rel="noopener"
+              class="btn btn-secondary"
+            >
+              Trigger Payment in Simulator
+            </a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="/static/js/cashier_sale.js"></script>
+{% endblock %}
