@@ -9,15 +9,83 @@
         <h1>{{ merchant.name }}</h1>
         <p class="subtitle">All branches sharing one provider account &bull; {{ current_pkt_time }}</p>
       </div>
-      <div class="status-pill status-ready">{{ branch_count }} Active Branches</div>
+      <div class="header-actions">
+        <span class="status-pill status-ready">{{ branch_count }} Active Branches</span>
+        <form method="post" action="/admin/reconcile-sweep" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn-secondary btn-sm" data-loading-text="Running Sweep…">Run Reconciliation Sweep</button>
+        </form>
+        {% if show_simulator_link %}
+          <a href="/simulator" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
+            Open Simulator (New Tab)
+          </a>
+        {% endif %}
+      </div>
     </div>
 
     {% if error %}
       <div class="alert alert-error" role="alert">{{ error }}</div>
     {% endif %}
+    {% if filter_error %}
+      <div class="alert alert-error" role="alert">{{ filter_error }}</div>
+    {% endif %}
     {% if success %}
       <div class="alert alert-success" role="status">{{ success }}</div>
     {% endif %}
+    {% if reconciliation_notice %}
+      <div class="alert {{ 'alert-success' if reconciliation_notice.reconciled_action in ('matched', 'recovered_paid') else 'alert-info' }}" role="status">
+        <strong>Provider Check ({{ reconciliation_notice.sale_reference }}):</strong>
+        <code>{{ reconciliation_notice.reconciled_action }}</code>
+        {% if reconciliation_notice.detail %} &mdash; {{ reconciliation_notice.detail }}{% endif %}
+      </div>
+    {% endif %}
+    {% if sweep_notice %}
+      <div class="alert {{ 'alert-info' if (sweep_notice.mismatches_count > 0 or sweep_notice.flagged_review > 0 or sweep_notice.exhausted > 0) else 'alert-success' }}" role="status" data-testid="reconciliation-sweep-notice">
+        <strong>Reconciliation Sweep Complete:</strong>
+        Checked {{ sweep_notice.processed_tasks }} tasks (Recovered paid: {{ sweep_notice.recovered_paid }},
+        Recovered creation: {{ sweep_notice.recovered_creation }},
+        Flagged review: {{ sweep_notice.flagged_review }},
+        Disagreements: {{ sweep_notice.mismatches_count }},
+        Requeued: {{ sweep_notice.pending_requeued + sweep_notice.error_requeued }},
+        Exhausted: {{ sweep_notice.exhausted }}).
+        {% if sweep_notice.disagreements %}
+          <div class="table-note">
+            Recorded disagreements:
+            {% for d in sweep_notice.disagreements %}
+              <code>{{ d.sale_reference }}</code> ({{ d.mismatches | join(", ") }}){% if not loop.last %}, {% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-paid">
+        <span class="stat-label">Paid Total (Filtered)</span>
+        <strong class="kpi-value" data-testid="kpi-paid-total">{{ summary.paid_total_formatted }}</strong>
+        <span class="kpi-sub">{{ summary.paid_count }} confirmed payments</span>
+      </div>
+      <div class="kpi-card">
+        <span class="stat-label">Pending</span>
+        <strong class="kpi-value" data-testid="kpi-pending-count">{{ summary.pending_count }}</strong>
+        <span class="kpi-sub">Awaiting scan / confirmation</span>
+      </div>
+      <div class="kpi-card">
+        <span class="stat-label">Expired</span>
+        <strong class="kpi-value" data-testid="kpi-expired-count">{{ summary.expired_count }}</strong>
+        <span class="kpi-sub">QR window elapsed</span>
+      </div>
+      <div class="kpi-card {{ 'kpi-warn' if summary.review_required_count > 0 else '' }}">
+        <span class="stat-label">Needs Review</span>
+        <strong class="kpi-value" data-testid="kpi-review-count">{{ summary.review_required_count }}</strong>
+        <span class="kpi-sub">Mismatches or late payments</span>
+      </div>
+      <div class="kpi-card">
+        <span class="stat-label">Matching Sales</span>
+        <strong class="kpi-value" data-testid="kpi-total-count">{{ summary.total_count }}</strong>
+        <span class="kpi-sub">{{ "Filtered scope" if has_active_filters else "All time" }}</span>
+      </div>
+    </div>
 
     <div class="info-grid">
       <div class="stat-box">
@@ -28,7 +96,7 @@
         <span class="stat-label">PayFast Pakistan Config</span>
         <strong class="stat-value">
           {% if payfast_pk_configured %}
-            Configured (Sandbox Adapter Pending Day 3)
+            Configured (Sandbox Adapter Pending Verification)
           {% else %}
             Pending Credentials (Simulator Active)
           {% endif %}
@@ -38,6 +106,162 @@
         <span class="stat-label">Branch Capacity</span>
         <strong class="stat-value">Unlimited ({{ branch_count }} configured)</strong>
       </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header-row">
+      <div>
+        <h2>Filter Payments &amp; Totals</h2>
+        <p class="subtitle">Totals above and branch rows below always reflect your active filters (dates use Asia/Karachi).</p>
+      </div>
+      {% if has_active_filters %}
+        <span class="status-pill status-pending">Active Filters Applied</span>
+      {% endif %}
+    </div>
+
+    <form method="get" action="/admin" class="filter-grid">
+      <div class="form-field">
+        <label for="filter-branch">Branch</label>
+        <select id="filter-branch" name="branch_id">
+          <option value="">All Branches</option>
+          {% for b in branches %}
+            <option value="{{ b.id }}" {{ "selected" if filters.branch_id == (b.id | string) else "" }}>
+              {{ b.code }} — {{ b.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="filter-cashier">Cashier</label>
+        <select id="filter-cashier" name="cashier_id">
+          <option value="">All Cashiers</option>
+          {% for c in cashiers %}
+            <option value="{{ c.id }}" {{ "selected" if filters.cashier_id == (c.id | string) else "" }}>
+              {{ c.full_name }} ({{ c.branch.code if c.branch else "—" }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="filter-date">Date (PKT)</label>
+        <input
+          id="filter-date"
+          name="date"
+          type="date"
+          value="{{ filters.date or '' }}"
+        >
+      </div>
+
+      <div class="form-field">
+        <label for="filter-status">Status</label>
+        <select id="filter-status" name="status">
+          <option value="">All Statuses</option>
+          {% for st in status_options %}
+            <option value="{{ st }}" {{ "selected" if filters.status == st else "" }}>
+              {{ st.replace("_", " ") | title }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+        <a href="/admin?date={{ today_pkt }}" class="btn btn-secondary btn-sm">Today (PKT)</a>
+        {% if has_active_filters %}
+          <a href="/admin" class="btn btn-secondary btn-sm">Clear Filters</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Branch Breakdown</h2>
+    <p class="subtitle">Side-by-side totals per branch under the active filters.</p>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Branch</th>
+            <th>Paid Total</th>
+            <th>Paid</th>
+            <th>Pending</th>
+            <th>Expired</th>
+            <th>Needs Review</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in branch_breakdown %}
+            <tr>
+              <td><code>{{ row.branch_code }}</code></td>
+              <td><strong>{{ row.branch_name }}</strong> ({{ row.city }})</td>
+              <td><strong>{{ row.paid_total_formatted }}</strong></td>
+              <td>{{ row.paid_count }}</td>
+              <td>{{ row.pending_count }}</td>
+              <td>{{ row.expired_count }}</td>
+              <td>{{ row.review_required_count }}</td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="7">No branches match the selected filter.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Transaction History</h2>
+    <p class="subtitle">Showing up to 100 newest matching sales across authorized branches.</p>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Reference</th>
+            <th>Branch</th>
+            <th>Cashier</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Provider Ref</th>
+            <th>Created (PKT)</th>
+            <th>Paid (PKT)</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for tx in transactions %}
+            <tr>
+              <td><code>{{ tx.reference }}</code></td>
+              <td><strong>{{ tx.branch_code }}</strong> ({{ tx.branch_name }})</td>
+              <td>{{ tx.cashier_name or tx.cashier_username }}</td>
+              <td><strong>{{ tx.amount_formatted }}</strong></td>
+              <td>
+                <span class="status-pill status-{{ tx.status }}">{{ tx.status_label }}</span>
+                {% if tx.review_reason %}
+                  <div class="table-note">{{ tx.review_reason }}</div>
+                {% endif %}
+              </td>
+              <td><code>{{ tx.provider_payment_id or "—" }}</code></td>
+              <td>{{ tx.created_at_pkt }}</td>
+              <td>{{ tx.paid_at_pkt }}</td>
+              <td>
+                <form method="post" action="/admin/sales/{{ tx.id }}/reconcile" class="inline-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button type="submit" class="btn btn-secondary btn-sm" data-loading-text="Checking…">Check Provider</button>
+                </form>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="9">No transactions match the selected filters.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
 
@@ -123,7 +347,7 @@
           >
         </div>
 
-        <button type="submit" class="btn btn-primary btn-block">Create Branch</button>
+        <button type="submit" class="btn btn-primary btn-block" data-loading-text="Creating Branch…">Create Branch</button>
       </form>
     </div>
   </div>

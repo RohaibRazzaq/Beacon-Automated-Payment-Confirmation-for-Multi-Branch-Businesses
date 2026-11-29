@@ -2,6 +2,7 @@
 
 from app.db.models.branch import Branch
 from app.db.models.merchant import Merchant, ProviderMode
+from app.db.models.mock_provider import MockProviderTransaction
 from app.db.models.payment_event import EventProcessingStatus, PaymentEvent
 from app.db.models.reconciliation import (
     ReconciliationTask,
@@ -15,6 +16,7 @@ __all__ = [
     "Branch",
     "EventProcessingStatus",
     "Merchant",
+    "MockProviderTransaction",
     "PaymentEvent",
     "ProviderMode",
     "ReconciliationTask",

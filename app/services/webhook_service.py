@@ -55,7 +55,7 @@ def ingest_provider_webhook(
 ) -> WebhookIngestResult:
     """Authenticate, durably store, deduplicate, and atomically apply a webhook."""
     resolved = settings or get_settings()
-    adapter = get_provider_adapter(provider_key, resolved)
+    adapter = get_provider_adapter(provider_key, resolved, db=db)
     header_dict = dict(headers)
     sanitized_headers = _sanitize_headers(header_dict)
     decoded_body = _decode_body(raw_body)

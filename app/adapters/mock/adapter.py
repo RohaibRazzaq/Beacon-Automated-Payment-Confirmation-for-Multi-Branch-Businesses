@@ -12,6 +12,9 @@ import json
 from typing import Any
 from uuid import uuid4
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.adapters.base import (
     NormalizedEventStatus,
     NormalizedPaymentEvent,
@@ -25,11 +28,13 @@ from app.adapters.base import (
 )
 from app.core.time import utc_now
 from app.db.models.merchant import ProviderMode
+from app.db.models.mock_provider import MockProviderTransaction
 
 MOCK_HEADER_EVENT_ID = "X-Beacon-Mock-Event-Id"
 MOCK_HEADER_TIMESTAMP = "X-Beacon-Mock-Timestamp"
 MOCK_HEADER_SIGNATURE = "X-Beacon-Mock-Signature"
 MAX_WEBHOOK_SKEW_SECONDS = 300
+_VALID_MOCK_TX_STATUSES = {"pending", "paid", "failed", "expired"}
 
 
 def _get_header_ci(headers: dict[str, str], name: str) -> str | None:
@@ -77,11 +82,56 @@ def sign_mock_webhook(
     }
 
 
-class MockProviderAdapter(ProviderAdapter):
-    """Simulated provider mirroring PayFast Pakistan's Raast P2M conceptual lifecycle."""
+def record_simulated_provider_outcome(
+    db: Session,
+    *,
+    sale_reference: str,
+    status: str,
+    provider_payment_id: str | None = None,
+    paid_amount_minor: int | None = None,
+    paid_currency: str | None = None,
+    occurred_at: datetime | None = None,
+) -> MockProviderTransaction | None:
+    """Record a simulated customer payment or state change in the provider ledger."""
+    clean_status = status.strip().lower()
+    if clean_status not in _VALID_MOCK_TX_STATUSES:
+        raise ValueError(f"Unsupported simulated provider status: {status!r}")
 
-    def __init__(self, webhook_secret: str) -> None:
+    row = db.scalars(
+        select(MockProviderTransaction).where(
+            MockProviderTransaction.sale_reference == sale_reference
+        )
+    ).first()
+    if row is None:
+        return None
+
+    now = utc_now()
+    row.status = clean_status
+    row.updated_at = now
+    if clean_status == "paid":
+        row.provider_payment_id = provider_payment_id
+        row.paid_amount_minor = (
+            paid_amount_minor if paid_amount_minor is not None else row.amount_minor
+        )
+        row.paid_currency = (paid_currency or row.currency).upper()
+        row.paid_at = occurred_at or now
+    else:
+        if provider_payment_id is not None:
+            row.provider_payment_id = provider_payment_id
+        row.paid_at = None
+
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+class MockProviderAdapter(ProviderAdapter):
+    """Simulated provider mirroring PayFast Pakistan's 2-step Raast P2M flow."""
+
+    def __init__(self, webhook_secret: str, db: Session | None = None) -> None:
         self._webhook_secret = webhook_secret
+        self._db = db
 
     @property
     def provider_key(self) -> str:
@@ -90,6 +140,10 @@ class MockProviderAdapter(ProviderAdapter):
     @property
     def provider_mode(self) -> ProviderMode:
         return ProviderMode.SIMULATED
+
+    def issue_simulated_session_token(self, request: QRCreateRequest) -> str:
+        """Simulate PayFast Pakistan's Step 1 token tied to reference and amount."""
+        return f"SIMTOK-{uuid4().hex[:16].upper()}"
 
     def create_dynamic_qr(self, request: QRCreateRequest) -> QRCreateResult:
         """Create a clearly marked simulated dynamic Raast-style QR payload."""
@@ -112,6 +166,39 @@ class MockProviderAdapter(ProviderAdapter):
                 error_message="Amount and expiry minutes must be positive.",
             )
 
+        if self._db is not None:
+            existing = self._db.scalars(
+                select(MockProviderTransaction).where(
+                    MockProviderTransaction.sale_reference == request.sale_reference
+                )
+            ).first()
+            if existing is None and request.idempotency_key:
+                existing = self._db.scalars(
+                    select(MockProviderTransaction).where(
+                        MockProviderTransaction.provider_key == self.provider_key,
+                        MockProviderTransaction.branch_code == request.branch_code,
+                        MockProviderTransaction.idempotency_key == request.idempotency_key,
+                    )
+                ).first()
+            if existing is not None:
+                return QRCreateResult(
+                    outcome=QRCreateOutcome.CREATED,
+                    provider_qr_id=existing.provider_qr_id,
+                    qr_payload=existing.qr_payload,
+                    expires_at=existing.expires_at,
+                    raw_response={
+                        "simulated": True,
+                        "flow": "raast_p2m_mimic",
+                        "simulated_session_token": existing.session_token,
+                        "provider_qr_id": existing.provider_qr_id,
+                        "reference": existing.sale_reference,
+                        "amount_minor": existing.amount_minor,
+                        "currency": existing.currency,
+                        "branch_code": existing.branch_code,
+                    },
+                )
+
+        session_token = self.issue_simulated_session_token(request)
         provider_qr_id = f"MOCKQR-{uuid4().hex[:12].upper()}"
         amount_pkr = f"{request.amount_minor / 100:.2f}"
         qr_payload = (
@@ -122,6 +209,26 @@ class MockProviderAdapter(ProviderAdapter):
             f"|BR={request.branch_code}"
         )
         expires_at = utc_now() + timedelta(minutes=request.expiry_minutes)
+
+        if self._db is not None:
+            self._db.add(
+                MockProviderTransaction(
+                    provider_key=self.provider_key,
+                    merchant_ref=request.merchant_ref,
+                    branch_code=request.branch_code,
+                    sale_reference=request.sale_reference,
+                    idempotency_key=request.idempotency_key,
+                    session_token=session_token,
+                    provider_qr_id=provider_qr_id,
+                    qr_payload=qr_payload,
+                    status="pending",
+                    amount_minor=request.amount_minor,
+                    currency=request.currency,
+                    expires_at=expires_at,
+                )
+            )
+            self._db.flush()
+
         return QRCreateResult(
             outcome=QRCreateOutcome.CREATED,
             provider_qr_id=provider_qr_id,
@@ -130,6 +237,7 @@ class MockProviderAdapter(ProviderAdapter):
             raw_response={
                 "simulated": True,
                 "flow": "raast_p2m_mimic",
+                "simulated_session_token": session_token,
                 "provider_qr_id": provider_qr_id,
                 "reference": request.sale_reference,
                 "amount_minor": request.amount_minor,
@@ -283,17 +391,78 @@ class MockProviderAdapter(ProviderAdapter):
     def get_payment_status(
         self, lookup: PaymentStatusLookup
     ) -> ProviderPaymentStatusResult:
-        """Day 1 status lookup stub; simulator backing store arrives in Day 2/5."""
+        """Query the durable simulated provider ledger for authoritative status."""
+        if self._db is None:
+            return ProviderPaymentStatusResult(
+                found=False,
+                status=NormalizedEventStatus.UNKNOWN,
+                provider_payment_id=lookup.provider_payment_id,
+                amount_minor=None,
+                currency=None,
+                paid_at=None,
+                raw_response={
+                    "simulated": True,
+                    "note": "no database session supplied for ledger lookup",
+                    "sale_reference": lookup.sale_reference,
+                },
+            )
+
+        row = self._db.scalars(
+            select(MockProviderTransaction).where(
+                MockProviderTransaction.provider_key == self.provider_key,
+                MockProviderTransaction.sale_reference == lookup.sale_reference,
+            )
+        ).first()
+        if row is None and lookup.provider_qr_id:
+            row = self._db.scalars(
+                select(MockProviderTransaction).where(
+                    MockProviderTransaction.provider_key == self.provider_key,
+                    MockProviderTransaction.provider_qr_id == lookup.provider_qr_id,
+                )
+            ).first()
+        if row is None and lookup.provider_payment_id:
+            row = self._db.scalars(
+                select(MockProviderTransaction).where(
+                    MockProviderTransaction.provider_key == self.provider_key,
+                    MockProviderTransaction.provider_payment_id == lookup.provider_payment_id,
+                )
+            ).first()
+
+        if row is None:
+            return ProviderPaymentStatusResult(
+                found=False,
+                status=NormalizedEventStatus.UNKNOWN,
+                provider_payment_id=lookup.provider_payment_id,
+                amount_minor=None,
+                currency=None,
+                paid_at=None,
+                raw_response={
+                    "simulated": True,
+                    "sale_reference": lookup.sale_reference,
+                    "found": False,
+                },
+            )
+
         return ProviderPaymentStatusResult(
-            found=False,
-            status=NormalizedEventStatus.UNKNOWN,
-            provider_payment_id=lookup.provider_payment_id,
-            amount_minor=None,
-            currency=None,
-            paid_at=None,
+            found=True,
+            status=NormalizedEventStatus(row.status),
+            provider_payment_id=row.provider_payment_id,
+            amount_minor=(
+                row.paid_amount_minor
+                if row.paid_amount_minor is not None
+                else row.amount_minor
+            ),
+            currency=row.paid_currency or row.currency,
+            paid_at=row.paid_at,
             raw_response={
                 "simulated": True,
-                "note": "simulator status store added in Day 2/5",
-                "sale_reference": lookup.sale_reference,
+                "flow": "raast_p2m_mimic",
+                "session_token": row.session_token,
+                "provider_qr_id": row.provider_qr_id,
+                "qr_payload": row.qr_payload,
+                "expires_at": row.expires_at.astimezone(timezone.utc).isoformat(),
+                "branch_code": row.branch_code,
+                "sale_reference": row.sale_reference,
+                "status": row.status,
             },
         )

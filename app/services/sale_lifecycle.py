@@ -32,6 +32,8 @@ ALLOWED_TRANSITIONS: dict[SaleStatus, set[SaleStatus]] = {
     SaleStatus.REVIEW_REQUIRED: {
         SaleStatus.PAID,
         SaleStatus.EXPIRED,
+        SaleStatus.PENDING,
+        SaleStatus.CREATION_FAILED,
     },
     SaleStatus.PAID: set(),
     SaleStatus.CREATION_FAILED: set(),
@@ -90,6 +92,46 @@ def apply_creation_result(
         next_status=SaleStatus.REVIEW_REQUIRED,
         should_update=True,
         is_idempotent_noop=False,
+        reason=result.error_message or "Ambiguous QR creation response from provider.",
+    )
+
+
+def apply_creation_reconciliation(
+    *,
+    current_status: SaleStatus,
+    existing_provider_qr_id: str | None,
+    result: QRCreateResult,
+) -> LifecycleDecision:
+    """Resolve an ambiguous QR creation only when no QR identifier exists yet."""
+    if current_status not in (SaleStatus.CREATING, SaleStatus.REVIEW_REQUIRED):
+        raise SaleTransitionError(
+            f"Cannot apply creation reconciliation while sale is in '{current_status.value}'."
+        )
+    if existing_provider_qr_id is not None:
+        raise SaleTransitionError(
+            "Cannot apply creation reconciliation when sale already has a provider QR ID."
+        )
+
+    if result.outcome == QRCreateOutcome.CREATED:
+        require_transition(current_status, SaleStatus.PENDING)
+        return LifecycleDecision(
+            next_status=SaleStatus.PENDING,
+            should_update=True,
+            is_idempotent_noop=False,
+        )
+    if result.outcome == QRCreateOutcome.REJECTED:
+        require_transition(current_status, SaleStatus.CREATION_FAILED)
+        return LifecycleDecision(
+            next_status=SaleStatus.CREATION_FAILED,
+            should_update=True,
+            is_idempotent_noop=False,
+            reason=result.error_message or "Provider rejected QR creation.",
+        )
+
+    return LifecycleDecision(
+        next_status=SaleStatus.REVIEW_REQUIRED,
+        should_update=(current_status != SaleStatus.REVIEW_REQUIRED),
+        is_idempotent_noop=(current_status == SaleStatus.REVIEW_REQUIRED),
         reason=result.error_message or "Ambiguous QR creation response from provider.",
     )
 

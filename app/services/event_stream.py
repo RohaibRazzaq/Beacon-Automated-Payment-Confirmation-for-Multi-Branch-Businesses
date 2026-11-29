@@ -28,6 +28,8 @@ def serialize_sale_state(sale: Sale) -> dict[str, Any]:
     """Serialize a Sale ORM object for JSON status endpoints and SSE frames."""
     branch_name = sale.branch.name if sale.branch is not None else ""
     branch_code = sale.branch.code if sale.branch is not None else ""
+    cashier_name = sale.cashier.full_name if sale.cashier is not None else ""
+    cashier_username = sale.cashier.username if sale.cashier is not None else ""
     expires_iso = (
         sale.expires_at.astimezone(timezone.utc).isoformat()
         if sale.expires_at is not None
@@ -45,6 +47,8 @@ def serialize_sale_state(sale: Sale) -> dict[str, Any]:
         "branch_name": branch_name,
         "branch_code": branch_code,
         "cashier_id": str(sale.cashier_id),
+        "cashier_name": cashier_name,
+        "cashier_username": cashier_username,
         "amount_minor": sale.amount_minor,
         "amount_formatted": format_pkr_minor(sale.amount_minor),
         "currency": sale.currency,

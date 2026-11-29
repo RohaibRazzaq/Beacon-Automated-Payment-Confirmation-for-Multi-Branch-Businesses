@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Beacon — Pilot Pitch One-Slide</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --border: #dce2ea;
+      --text: #142133;
+      --muted: #54647a;
+      --primary: #0f6e4f;
+      --ok-bg: #def7ec;
+      --ok-border: #31c48d;
+      --ok-text: #03543f;
+      --sim-bg: #fff3cd;
+      --sim-border: #e5a93b;
+      --sim-text: #7a4f01;
+      --info-bg: #ebf5ff;
+      --info-border: #76a9fa;
+      --info-text: #1e429f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #0d1724;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+    }
+
+    .slide {
+      width: 1280px;
+      min-height: 720px;
+      background: var(--bg);
+      border-radius: 16px;
+      padding: 2.25rem 2.75rem;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 1.5rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+      border: 1px solid #233349;
+    }
+
+    .slide-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1.5rem;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 1.15rem;
+    }
+
+    .brand-eyebrow {
+      font-size: 0.85rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--primary);
+      margin-bottom: 0.35rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 2.15rem;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .lead {
+      margin: 0.45rem 0 0;
+      font-size: 1.05rem;
+      color: var(--muted);
+    }
+
+    .mode-pill {
+      white-space: nowrap;
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      padding: 0.45rem 0.9rem;
+      border-radius: 999px;
+      background: var(--sim-bg);
+      border: 1.5px solid var(--sim-border);
+      color: var(--sim-text);
+    }
+
+    .grid-2x2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.45rem 1.6rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+
+    .panel-problem {
+      border-top: 5px solid #e5a93b;
+    }
+
+    .panel-solution {
+      border-top: 5px solid var(--primary);
+    }
+
+    .panel-proof {
+      border-top: 5px solid #76a9fa;
+    }
+
+    .panel-ask {
+      background: linear-gradient(135deg, #0f6e4f 0%, #0b4f39 100%);
+      color: #ffffff;
+      border-color: #0b4f39;
+    }
+
+    .panel-kicker {
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--primary);
+      margin-bottom: 0.45rem;
+    }
+
+    .panel-problem .panel-kicker {
+      color: var(--sim-text);
+    }
+
+    .panel-proof .panel-kicker {
+      color: var(--info-text);
+    }
+
+    .panel-ask .panel-kicker {
+      color: #b7f4dc;
+    }
+
+    h2 {
+      margin: 0 0 0.65rem;
+      font-size: 1.35rem;
+      line-height: 1.25;
+    }
+
+    ul {
+      margin: 0;
+      padding-left: 1.2rem;
+      display: grid;
+      gap: 0.55rem;
+      font-size: 0.98rem;
+      line-height: 1.42;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.75rem;
+      margin-top: 0.75rem;
+    }
+
+    .stat-tile {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.7rem 0.8rem;
+    }
+
+    .stat-tile strong {
+      display: block;
+      font-size: 1.35rem;
+      color: var(--primary);
+      line-height: 1.15;
+    }
+
+    .stat-tile span {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .ask-highlight {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+      font-size: 0.96rem;
+      line-height: 1.45;
+      margin-top: 0.75rem;
+    }
+
+    .slide-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.84rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 0.85rem;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+      .slide {
+        box-shadow: none;
+        border: none;
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <div class="brand-eyebrow">Beacon &bull; Multi-Branch Payment Confirmation Layer</div>
+        <h1>Instant Raast QR Confirmation at Every Branch Counter</h1>
+        <p class="lead">One merchant account. Isolated per-counter green light. Clean branch-wise reconciliation in PKR.</p>
+      </div>
+      <div class="mode-pill">MVP VERIFIED IN SIMULATED PAYMENTS MODE</div>
+    </header>
+
+    <div class="grid-2x2">
+      <article class="panel panel-problem">
+        <div>
+          <div class="panel-kicker">01 &bull; The Counter Bottleneck</div>
+          <h2>Cashiers Phone Head Office to Confirm QR Transfers</h2>
+          <ul>
+            <li>Multi-branch shops, bakeries, pharmacies, and clinics point every store QR at <strong>one company account</strong>.</li>
+            <li>Cashiers cannot safely log into company banking apps; screenshots and SMS alerts can be spoofed.</li>
+            <li>Equal-amount counter sales mix together, leaving head office without branch or cashier attribution.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="panel panel-solution">
+        <div>
+          <div class="panel-kicker">02 &bull; Zero-Custody Architecture</div>
+          <h2>Provider-Sourced Confirmation via Pluggable Adapter</h2>
+          <ul>
+            <li>Each sale gets a <strong>unique reference</strong> tied immutably to its merchant, branch, and cashier.</li>
+            <li>Beacon verifies <strong>signed provider webhooks</strong> (plus bounded status-lookup recovery) and flashes a live green counter confirmation.</li>
+            <li><strong>Zero funds held, zero bank credentials shared, zero SMS scraping.</strong></li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="panel panel-proof">
+        <div>
+          <div class="panel-kicker">03 &bull; Verified Engineering Evidence</div>
+          <h2>Tested Against Adversarial Races &amp; Outages</h2>
+          <ul>
+            <li>Enforces idempotent QR creation, duplicate webhook protection, out-of-order safety, and exact PKR reconciliation across concurrent branches.</li>
+          </ul>
+          <div class="stats-row">
+            <div class="stat-tile">
+              <strong>47 / 47</strong>
+              <span>Unit &amp; Postgres Tests</span>
+            </div>
+            <div class="stat-tile">
+              <strong>24 / 24</strong>
+              <span>Multi-Branch Stress Run</span>
+            </div>
+            <div class="stat-tile">
+              <strong>PKR 0.00</strong>
+              <span>Reconciled Balance Drift</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel panel-ask">
+        <div>
+          <div class="panel-kicker">04 &bull; Pilot Request</div>
+          <h2>15-Minute Demo &amp; 1–2 Merchant Sandbox Pilot</h2>
+          <ul>
+            <li>Review the working FastAPI + PostgreSQL prototype and branch controls live.</li>
+            <li>Share official Raast P2M dynamic QR API docs &amp; webhook signature specs to swap our adapter from <strong>Simulated</strong> to your <strong>Sandbox</strong>.</li>
+          </ul>
+        </div>
+        <div class="ask-highlight">
+          <strong>Pilot Scope:</strong> Provider retains licensing, KYC, settlement &amp; merchant ownership. Beacon handles branch counter UI, signed confirmation routing, and reconciliation.
+        </div>
+      </article>
+    </div>
+
+    <footer class="slide-footer">
+      <span>Owner: Rohaib &bull; Stack: FastAPI, PostgreSQL, SSE, Adapter Layer</span>
+      <span>Note: Live demo runs cleanly in Simulated Payments mode pending official PayFast Pakistan / Safepay Raast P2M sandbox credentials.</span>
+    </footer>
+  </section>
+</body>
+</html>

@@ -20,6 +20,8 @@ from app.db.models.user import UserRole, UserSession
 from app.db.session import get_db
 from app.services.auth_service import get_optional_session
 from app.services.event_stream import sale_event_broker, serialize_sale_state
+from app.services.reconciliation_service import reconcile_sale_with_provider
+from app.services.reconciliation_worker import reconcile_ambiguous_creation
 from app.services.sale_service import (
     SaleIdempotencyConflictError,
     SaleNotFoundError,
@@ -197,6 +199,41 @@ def create_sale_submit(
     return RedirectResponse(url=f"/cashier/sales/{sale.id}", status_code=303)
 
 
+def _render_sale_detail_page(
+    request: Request,
+    user_session: UserSession,
+    sale,
+    *,
+    reconciliation_report: dict[str, object] | None = None,
+) -> HTMLResponse:
+    settings = get_settings()
+    csrf_token = generate_csrf_token(user_session.token_hash, settings.session_secret)
+    qr_svg = (
+        render_qr_svg_inline(sale.qr_payload)
+        if sale.qr_payload and sale.status == SaleStatus.PENDING.value
+        else None
+    )
+    sale_data = serialize_sale_state(sale)
+    return request.app.state.templates.TemplateResponse(
+        request=request,
+        name="cashier/sale_detail.html",
+        context={
+            "page_title": f"{sale.reference} — Beacon",
+            "user": user_session.user,
+            "merchant": user_session.user.merchant,
+            "branch": user_session.user.branch,
+            "csrf_token": csrf_token,
+            "sale": sale_data,
+            "qr_svg": qr_svg,
+            "reconciliation_report": reconciliation_report,
+            "show_simulator_link": _is_simulator_available(
+                user_session.user.merchant.provider_key,
+                user_session.user.merchant.provider_mode,
+            ),
+        },
+    )
+
+
 @router.get("/sales/{sale_id}", response_model=None)
 def sale_detail_page(
     request: Request,
@@ -228,30 +265,71 @@ def sale_detail_page(
             status_code=403,
         )
 
+    return _render_sale_detail_page(request, user_session, sale)
+
+
+@router.post("/sales/{sale_id}/reconcile", response_model=None)
+def reconcile_sale_submit(
+    request: Request,
+    sale_id: uuid.UUID,
+    csrf_token: str = Form(default=""),
+    user_session: UserSession | None = Depends(get_optional_session),
+    db: Session = Depends(get_db),
+) -> HTMLResponse | RedirectResponse:
+    """Trigger on-demand provider status lookup and comparison from the counter."""
+    if user_session is None:
+        return RedirectResponse(url="/login", status_code=303)
+    if user_session.user.role != UserRole.CASHIER.value:
+        return _forbidden_non_cashier(request, user_session)
+
     settings = get_settings()
-    csrf_token = generate_csrf_token(user_session.token_hash, settings.session_secret)
-    qr_svg = (
-        render_qr_svg_inline(sale.qr_payload)
-        if sale.qr_payload and sale.status == SaleStatus.PENDING.value
-        else None
-    )
-    sale_data = serialize_sale_state(sale)
-    return request.app.state.templates.TemplateResponse(
-        request=request,
-        name="cashier/sale_detail.html",
-        context={
-            "page_title": f"{sale.reference} — Beacon",
-            "user": user_session.user,
-            "merchant": user_session.user.merchant,
-            "branch": user_session.user.branch,
-            "csrf_token": csrf_token,
-            "sale": sale_data,
-            "qr_svg": qr_svg,
-            "show_simulator_link": _is_simulator_available(
-                user_session.user.merchant.provider_key,
-                user_session.user.merchant.provider_mode,
-            ),
-        },
+    if not verify_csrf_token(
+        user_session.token_hash, settings.session_secret, csrf_token
+    ):
+        return request.app.state.templates.TemplateResponse(
+            request=request,
+            name="errors/forbidden.html",
+            context={
+                "page_title": "Forbidden — Beacon",
+                "message": "Invalid or missing security token. Please refresh and try again.",
+                "home_url": f"/cashier/sales/{sale_id}",
+                "user": user_session.user,
+                "merchant": user_session.user.merchant,
+            },
+            status_code=403,
+        )
+
+    try:
+        sale = get_sale_for_user(db, user=user_session.user, sale_id=sale_id)
+    except SaleNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError:
+        return request.app.state.templates.TemplateResponse(
+            request=request,
+            name="errors/forbidden.html",
+            context={
+                "page_title": "Access Denied — Beacon",
+                "message": "This sale belongs to another branch and cannot be checked from your counter.",
+                "home_url": "/cashier",
+                "user": user_session.user,
+                "merchant": user_session.user.merchant,
+            },
+            status_code=403,
+        )
+
+    if sale.provider_qr_id is None and sale.status in (
+        SaleStatus.CREATING.value,
+        SaleStatus.REVIEW_REQUIRED.value,
+    ):
+        reconcile_ambiguous_creation(db, sale_id=sale_id)
+
+    report = reconcile_sale_with_provider(db, sale_id=sale_id, apply_recovery=True)
+    updated_sale = get_sale_for_user(db, user=user_session.user, sale_id=sale_id)
+    return _render_sale_detail_page(
+        request,
+        user_session,
+        updated_sale,
+        reconciliation_report=report.to_dict(),
     )
 
 

@@ -44,6 +44,7 @@
               required
               autofocus
             >
+            <small class="field-hint">Enter a PKR amount with up to 2 decimal places (e.g. 2000 or 2000.50).</small>
           </div>
 
           <div class="preset-row" aria-label="Quick PKR amount presets">
@@ -53,7 +54,7 @@
             <button type="button" class="btn btn-secondary btn-sm preset-btn" data-amount="5000">PKR 5,000</button>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-block" id="create-sale-btn">
+          <button type="submit" class="btn btn-primary btn-block" id="create-sale-btn" data-loading-text="Generating QR…">
             Generate QR &amp; Wait for Payment
           </button>
         </form>
@@ -100,8 +101,6 @@
 <script>
   (function () {
     const input = document.getElementById("amount_pkr");
-    const form = document.getElementById("new-sale-form");
-    const btn = document.getElementById("create-sale-btn");
     document.querySelectorAll(".preset-btn").forEach((el) => {
       el.addEventListener("click", () => {
         if (input) {
@@ -110,12 +109,6 @@
         }
       });
     });
-    if (form && btn) {
-      form.addEventListener("submit", () => {
-        btn.disabled = true;
-        btn.textContent = "Generating QR…";
-      });
-    }
   })();
 </script>
 {% endblock %}

@@ -5,16 +5,46 @@
   const saleId = root.dataset.saleId;
   let currentStatus = root.dataset.status || "pending";
   let isTerminal = root.dataset.isTerminal === "true";
-  const expiresIso = root.dataset.expiresAtIso || "";
+  let expiresIso = root.dataset.expiresAtIso || "";
 
   const card = document.getElementById("sale-card");
   const statusBadge = document.getElementById("sale-status-badge");
   const connBadge = document.getElementById("sse-conn-badge");
   const banner = document.getElementById("sale-banner");
   const qrPanel = document.getElementById("qr-panel");
+  const expiresAtEl = document.getElementById("sale-expires-pkt");
   const paymentIdEl = document.getElementById("sale-provider-payment-id");
   const paidAtEl = document.getElementById("sale-paid-at-pkt");
   const countdownEl = document.getElementById("sale-countdown");
+  const guidanceEl = document.getElementById("sale-guidance");
+
+  function updateGuidance(status) {
+    if (!guidanceEl) return;
+    let label = "Counter Guidance:";
+    let text =
+      "Keep this screen open until it turns green, or click Check Status With Provider if the customer says payment completed.";
+    if (status === "paid") {
+      label = "Next Step:";
+      text = "Hand over the order. You do not need to call head office.";
+    } else if (status === "expired") {
+      label = "Retry Guidance:";
+      text =
+        "Do not accept payment on this expired QR. Click Start Next Sale for a fresh QR, or Check Status With Provider if the customer already paid.";
+    } else if (status === "review_required") {
+      label = "Retry Guidance:";
+      text =
+        "Hold release and click Check Status With Provider once, or escalate the reference above to Head Office for reconciliation.";
+    } else if (status === "creation_failed") {
+      label = "Retry Guidance:";
+      text =
+        "The provider rejected QR generation. Click Start Next Sale to generate a fresh sale request.";
+    }
+    guidanceEl.innerHTML = "";
+    const strong = document.createElement("strong");
+    strong.textContent = label + " ";
+    guidanceEl.appendChild(strong);
+    guidanceEl.appendChild(document.createTextNode(text));
+  }
 
   function setConnBadge(text, cls) {
     if (!connBadge) return;
@@ -24,8 +54,17 @@
 
   function applySaleState(state) {
     if (!state || !state.status) return;
+    const previousStatus = currentStatus;
     currentStatus = state.status;
     isTerminal = Boolean(state.is_terminal);
+    if (state.expires_at_iso) {
+      expiresIso = state.expires_at_iso;
+    }
+
+    if (previousStatus !== "pending" && state.status === "pending" && state.qr_payload) {
+      window.location.reload();
+      return;
+    }
 
     if (card) {
       card.className = "card sale-status-card sale-card-" + state.status;
@@ -33,6 +72,9 @@
     if (statusBadge) {
       statusBadge.className = "status-pill status-" + state.status;
       statusBadge.textContent = state.status_label || state.status.toUpperCase();
+    }
+    if (expiresAtEl && state.expires_at_pkt) {
+      expiresAtEl.textContent = state.expires_at_pkt;
     }
     if (paymentIdEl) {
       paymentIdEl.textContent = state.provider_payment_id || "Awaiting confirmation";
@@ -82,6 +124,8 @@
       banner.appendChild(titleDiv);
       banner.appendChild(detailDiv);
     }
+
+    updateGuidance(state.status);
 
     if (isTerminal) {
       setConnBadge("Confirmed Final", "conn-final");

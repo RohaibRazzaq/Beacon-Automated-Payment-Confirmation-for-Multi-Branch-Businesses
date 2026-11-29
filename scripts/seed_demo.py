@@ -120,6 +120,7 @@ def seed_demo_data(
     user_count = db.scalar(
         select(func.count()).select_from(User).where(User.merchant_id == merchant.id)
     )
+    db.rollback()
     return {
         "merchants": int(merchant_count or 0),
         "branches": int(branch_count or 0),

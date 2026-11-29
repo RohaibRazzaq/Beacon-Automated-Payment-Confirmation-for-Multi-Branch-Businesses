@@ -103,3 +103,15 @@ Per the MVP Implementation Plan and owner direction:
 >  
 > Best regards,  
 > Rohaib
+
+
+---
+
+## 6. Day 3 Integration Status (Open Sandbox Milestone)
+
+- **Real Sandbox Status:** **PayFast Pakistan** (`PAYFAST_PK_*`) and **Safepay** (`SAFEPAY_*`) sandbox credentials and official PayFast Pakistan Raast P2M endpoint/webhook documentation remain **pending**. Real sandbox integration is therefore retained explicitly as an open milestone.
+- **Completed in Day 3 (Option A — PayFast-Flow Simulator & Reconciliation):**
+  - Added durable simulated provider ledger (`mock_provider_transactions` via migration `0002_mock_provider_ledger`) mimicking PayFast Pakistan's 2-step session-token (`SIMTOK-*`) + dynamic QR flow.
+  - Implemented authoritative `MockProviderAdapter.get_payment_status`, dropped-webhook simulation (`paid_silent` in `/simulator`), automatic payment recovery (`reconcile_sale_with_provider`), and a 6-field Beacon-vs-Provider comparison view (`POST /cashier/sales/{id}/reconcile` and `POST /api/sales/{id}/reconcile`).
+  - Added plug-and-play `PayFastPakistanAdapter` skeleton (`app/adapters/payfast_pk/adapter.py`) with zero fabricated wire formats and an explicit guardrail blocking PayFast South Africa (`payfast.co.za`) URLs.
+- **Pitch / Video Disclosure:** All demonstrations created prior to receiving and verifying real sandbox credentials must continue displaying the **`SIMULATED PAYMENTS`** badge.

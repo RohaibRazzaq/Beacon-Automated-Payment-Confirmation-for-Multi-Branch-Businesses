@@ -185,7 +185,7 @@ def create_branch_sale(
         raise
 
     try:
-        adapter = get_provider_adapter(merchant.provider_key, resolved)
+        adapter = get_provider_adapter(merchant.provider_key, resolved, db=db)
         qr_request = QRCreateRequest(
             sale_reference=sale.reference,
             idempotency_key=clean_key,

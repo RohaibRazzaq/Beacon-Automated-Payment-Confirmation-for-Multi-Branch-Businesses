@@ -77,8 +77,9 @@ def db_session(db_engine: Engine) -> Generator[Session, None, None]:
     with db_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE reconciliation_tasks, payment_events, sales, "
-                "user_sessions, users, branches, merchants RESTART IDENTITY CASCADE"
+                "TRUNCATE TABLE mock_provider_transactions, reconciliation_tasks, "
+                "payment_events, sales, user_sessions, users, branches, merchants "
+                "RESTART IDENTITY CASCADE"
             )
         )
     with TestSessionLocal() as session:

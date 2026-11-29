@@ -34,9 +34,9 @@
         <thead>
           <tr>
             <th>Branch</th>
-            <th>Reference</th>
+            <th>Reference &amp; Simulated Token</th>
             <th>Amount</th>
-            <th>Current Status</th>
+            <th>Beacon / Provider Status</th>
             <th>Trigger Webhook Event</th>
           </tr>
         </thead>
@@ -44,15 +44,24 @@
           {% for s in sales %}
             <tr>
               <td><strong>{{ s.branch_code }}</strong> ({{ s.branch_name }})</td>
-              <td><code>{{ s.reference }}</code></td>
+              <td>
+                <code>{{ s.reference }}</code><br>
+                <small>Token: <code>{{ s.provider_session_token }}</code> &bull; QR: <code>{{ s.provider_qr_id or "—" }}</code></small>
+              </td>
               <td><strong>{{ s.amount_formatted }}</strong></td>
-              <td><span class="status-pill status-{{ s.status }}">{{ s.status_label }}</span></td>
+              <td>
+                <span class="status-pill status-{{ s.status }}">{{ s.status_label }}</span>
+                <br><small>Provider ledger: <code>{{ s.provider_ledger_status }}</code></small>
+              </td>
               <td>
                 <form method="post" action="/simulator/trigger" class="sim-action-row">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <input type="hidden" name="sale_reference" value="{{ s.reference }}">
                   <button type="submit" name="action" value="paid" class="btn btn-primary btn-sm">
                     Simulate Paid
+                  </button>
+                  <button type="submit" name="action" value="paid_silent" class="btn btn-secondary btn-sm">
+                    Paid (Drop Webhook)
                   </button>
                   <button type="submit" name="action" value="pending" class="btn btn-secondary btn-sm">
                     Pending
@@ -98,6 +107,7 @@
         <label for="sim-action">Event Action</label>
         <select id="sim-action" name="action">
           <option value="paid">payment.paid (Valid Amount)</option>
+          <option value="paid_silent">payment.paid (Drop Webhook — Test Recovery)</option>
           <option value="pending">payment.pending</option>
           <option value="failed">payment.failed</option>
           <option value="expired">payment.expired</option>

@@ -8,10 +8,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db.models.sale import SaleStatus
 from app.db.models.user import UserRole, UserSession
 from app.db.session import get_db
 from app.services.auth_service import get_optional_session
 from app.services.event_stream import serialize_sale_state
+from app.services.reconciliation_service import reconcile_sale_with_provider
+from app.services.reconciliation_worker import reconcile_ambiguous_creation
 from app.services.sale_service import (
     SaleIdempotencyConflictError,
     SaleNotFoundError,
@@ -81,3 +84,30 @@ def api_get_sale(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     return serialize_sale_state(sale)
+
+
+@router.post("/{sale_id}/reconcile")
+def api_reconcile_sale(
+    sale_id: uuid.UUID,
+    user_session: UserSession | None = Depends(get_optional_session),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Query the provider status API, recover missing callbacks, and compare fields."""
+    if user_session is None:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    try:
+        sale = get_sale_for_user(db, user=user_session.user, sale_id=sale_id)
+    except SaleNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    if sale.provider_qr_id is None and sale.status in (
+        SaleStatus.CREATING.value,
+        SaleStatus.REVIEW_REQUIRED.value,
+    ):
+        reconcile_ambiguous_creation(db, sale_id=sale_id)
+
+    report = reconcile_sale_with_provider(db, sale_id=sale_id, apply_recovery=True)
+    return report.to_dict()

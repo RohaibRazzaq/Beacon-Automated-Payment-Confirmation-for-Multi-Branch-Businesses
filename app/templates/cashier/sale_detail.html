@@ -65,6 +65,7 @@
         <div class="qr-svg-wrap" id="qr-svg-wrap">
           {% if qr_svg %}{{ qr_svg | safe }}{% endif %}
         </div>
+        <p class="qr-scan-hint">Customer scans with any Raast-enabled bank app or wallet (simulated in demo mode).</p>
         <code class="qr-payload-text">{{ sale.qr_payload or "" }}</code>
       </div>
 
@@ -92,8 +93,26 @@
           </div>
         </div>
 
+        <div class="guidance-box" id="sale-guidance" role="note">
+          {% if sale.status == "paid" %}
+            <strong>Next Step:</strong> Hand over the order. You do not need to call head office.
+          {% elif sale.status == "expired" %}
+            <strong>Retry Guidance:</strong> Do not accept payment on this expired QR. Click <em>Start Next Sale</em> for a fresh QR, or click <em>Check Status With Provider</em> if the customer already paid.
+          {% elif sale.status == "review_required" %}
+            <strong>Retry Guidance:</strong> Hold release and click <em>Check Status With Provider</em> once, or escalate the reference above to Head Office for reconciliation.
+          {% elif sale.status == "creation_failed" %}
+            <strong>Retry Guidance:</strong> The provider rejected QR generation. Click <em>Start Next Sale</em> to generate a fresh sale request.
+          {% else %}
+            <strong>Counter Guidance:</strong> Keep this screen open until it turns green, or click <em>Check Status With Provider</em> if the customer says payment completed.
+          {% endif %}
+        </div>
+
         <div class="action-row">
           <a href="/cashier" class="btn btn-primary">Start Next Sale</a>
+          <form method="post" action="/cashier/sales/{{ sale.id }}/reconcile" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-secondary" data-loading-text="Checking Provider…">Check Status With Provider</button>
+          </form>
           {% if show_simulator_link %}
             <a
               href="/simulator?ref={{ sale.reference }}"
@@ -108,6 +127,53 @@
       </div>
     </div>
   </div>
+
+  {% if reconciliation_report %}
+    <div class="card" id="reconciliation-card">
+      <div class="card-header-row">
+        <div>
+          <span class="eyebrow">Provider Status Lookup &amp; Reconciliation</span>
+          <h2>Beacon vs Provider Comparison</h2>
+          <p class="subtitle">
+            Action: <code>{{ reconciliation_report.reconciled_action }}</code>
+            {% if reconciliation_report.detail %} &bull; {{ reconciliation_report.detail }}{% endif %}
+          </p>
+        </div>
+        <span class="status-pill {{ 'status-paid' if not reconciliation_report.mismatches else 'status-review_required' }}">
+          {{ "All Fields Match" if not reconciliation_report.mismatches and reconciliation_report.provider_found else ("Mismatches: " + (reconciliation_report.mismatches | join(", ")) if reconciliation_report.mismatches else "Not Found at Provider") }}
+        </span>
+      </div>
+
+      {% if reconciliation_report.comparisons %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Beacon Record</th>
+                <th>Provider Record</th>
+                <th>Comparison</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in reconciliation_report.comparisons %}
+                <tr>
+                  <td><strong>{{ row.label }}</strong></td>
+                  <td><code>{{ row.beacon_value }}</code></td>
+                  <td><code>{{ row.provider_value }}</code></td>
+                  <td>
+                    <span class="status-pill {{ 'status-paid' if row.matches else 'status-review_required' }}">
+                      {{ "Match" if row.matches else "Mismatch" }}
+                    </span>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
 </section>
 
 <script src="/static/js/cashier_sale.js"></script>

@@ -9,11 +9,16 @@ import httpx
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.adapters.mock.adapter import MOCK_HEADER_SIGNATURE, sign_mock_webhook
+from app.adapters.mock.adapter import (
+    MOCK_HEADER_SIGNATURE,
+    record_simulated_provider_outcome,
+    sign_mock_webhook,
+)
 from app.core.config import get_settings
 from app.core.security import generate_csrf_token, verify_csrf_token
 from app.core.time import format_pkt, utc_now
 from app.db.models.merchant import ProviderMode
+from app.db.models.mock_provider import MockProviderTransaction
 from app.db.models.payment_event import PaymentEvent
 from app.db.models.sale import Sale
 from app.db.models.user import UserRole, UserSession
@@ -84,6 +89,19 @@ def _render_simulator_page(
     merchant = user_session.user.merchant
     sales = list_simulated_sales(db, merchant_id=merchant.id)
     serialized_sales = [serialize_sale_state(s) for s in sales]
+    refs = [s["reference"] for s in serialized_sales]
+    ledger_by_ref: dict[str, MockProviderTransaction] = {}
+    if refs:
+        ledger_rows = db.scalars(
+            select(MockProviderTransaction).where(
+                MockProviderTransaction.sale_reference.in_(refs)
+            )
+        ).all()
+        ledger_by_ref = {row.sale_reference: row for row in ledger_rows}
+    for item in serialized_sales:
+        tx = ledger_by_ref.get(item["reference"])
+        item["provider_session_token"] = tx.session_token if tx else "—"
+        item["provider_ledger_status"] = tx.status if tx else "—"
     if not selected_ref and serialized_sales:
         selected_ref = serialized_sales[0]["reference"]
 
@@ -192,6 +210,42 @@ async def simulator_trigger_event(
     payment_id = (
         custom_payment_id.strip() or f"MOCKPAY-{uuid.uuid4().hex[:10].upper()}"
     )
+    now = utc_now()
+
+    if clean_action == "paid_silent":
+        record_simulated_provider_outcome(
+            db,
+            sale_reference=clean_ref,
+            status="paid",
+            provider_payment_id=payment_id,
+            paid_amount_minor=expected_amount_minor,
+            paid_currency="PKR",
+            occurred_at=now,
+        )
+        trigger_result = {
+            "action": "paid_silent",
+            "sale_reference": clean_ref,
+            "http_status": 200,
+            "response_json": json.dumps(
+                {
+                    "simulated_provider_status": "paid",
+                    "provider_payment_id": payment_id,
+                    "webhook_delivered": False,
+                    "note": (
+                        "Webhook intentionally dropped. Use 'Check Status With Provider' "
+                        "on the cashier screen to recover."
+                    ),
+                }
+            ),
+            "ok": True,
+        }
+        return _render_simulator_page(
+            request,
+            db,
+            user_session,
+            selected_ref=clean_ref,
+            trigger_result=trigger_result,
+        )
 
     if clean_action == "pending":
         payload = {
@@ -201,9 +255,10 @@ async def simulator_trigger_event(
             "sale_reference": clean_ref,
             "amount_minor": expected_amount_minor,
             "currency": "PKR",
-            "occurred_at": utc_now().isoformat(),
+            "occurred_at": now.isoformat(),
         }
     elif clean_action == "failed":
+        record_simulated_provider_outcome(db, sale_reference=clean_ref, status="failed")
         payload = {
             "event_id": event_id,
             "event_type": "payment.failed",
@@ -211,9 +266,10 @@ async def simulator_trigger_event(
             "sale_reference": clean_ref,
             "amount_minor": expected_amount_minor,
             "currency": "PKR",
-            "occurred_at": utc_now().isoformat(),
+            "occurred_at": now.isoformat(),
         }
     elif clean_action == "expired":
+        record_simulated_provider_outcome(db, sale_reference=clean_ref, status="expired")
         payload = {
             "event_id": event_id,
             "event_type": "payment.expired",
@@ -221,13 +277,22 @@ async def simulator_trigger_event(
             "sale_reference": clean_ref,
             "amount_minor": expected_amount_minor,
             "currency": "PKR",
-            "occurred_at": utc_now().isoformat(),
+            "occurred_at": now.isoformat(),
         }
     elif clean_action == "amount_mismatch":
         wrong_amount = (
             max(100, expected_amount_minor - 50000)
             if expected_amount_minor > 50000
             else expected_amount_minor + 50000
+        )
+        record_simulated_provider_outcome(
+            db,
+            sale_reference=clean_ref,
+            status="paid",
+            provider_payment_id=payment_id,
+            paid_amount_minor=wrong_amount,
+            paid_currency="PKR",
+            occurred_at=now,
         )
         payload = {
             "event_id": event_id,
@@ -237,9 +302,9 @@ async def simulator_trigger_event(
             "sale_reference": clean_ref,
             "amount_minor": wrong_amount,
             "currency": "PKR",
-            "occurred_at": utc_now().isoformat(),
+            "occurred_at": now.isoformat(),
         }
-    else:
+    elif clean_action == "invalid_signature":
         payload = {
             "event_id": event_id,
             "event_type": "payment.paid",
@@ -248,7 +313,27 @@ async def simulator_trigger_event(
             "sale_reference": clean_ref,
             "amount_minor": expected_amount_minor,
             "currency": "PKR",
-            "occurred_at": utc_now().isoformat(),
+            "occurred_at": now.isoformat(),
+        }
+    else:
+        record_simulated_provider_outcome(
+            db,
+            sale_reference=clean_ref,
+            status="paid",
+            provider_payment_id=payment_id,
+            paid_amount_minor=expected_amount_minor,
+            paid_currency="PKR",
+            occurred_at=now,
+        )
+        payload = {
+            "event_id": event_id,
+            "event_type": "payment.paid",
+            "status": "paid",
+            "provider_payment_id": payment_id,
+            "sale_reference": clean_ref,
+            "amount_minor": expected_amount_minor,
+            "currency": "PKR",
+            "occurred_at": now.isoformat(),
         }
 
     raw_body = json.dumps(payload).encode("utf-8")
